@@ -18,7 +18,7 @@ INSERT INTO animals (id, name, species, breed, ageYears, gender, size, status, s
   (2, 'מיצי', 'חתול', 'חתול רחוב', 1, 'נקבה', 'קטן', 'available', 1, FALSE),
   (3, 'רקס', 'כלב', 'רועה גרמני', 5, 'זכר', 'גדול', 'available', 2, TRUE),
   (4, 'נלה', 'כלב', 'לברדור', 2, 'נקבה', 'גדול', 'adopted', 2, FALSE),
-  (5, 'שחור', 'חתול', 'מעורב', 4, 'זכר', 'קטן', 'available', 3, TRUE),
+  (5, 'אמציה', 'חתול', 'מעורב', 4, 'זכר', 'קטן', 'available', 3, TRUE),
   (6, 'פלפל', 'ארנב', 'ננסי', 1, 'נקבה', 'קטן', 'available', 3, FALSE);
 
 INSERT INTO adoptionRequests (id, userId, animalId, status, requestDate, message) VALUES
