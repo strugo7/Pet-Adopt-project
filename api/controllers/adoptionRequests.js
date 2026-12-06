@@ -1,5 +1,5 @@
 const adoptionRequests = require('../models/adoptionRequests');
-const { parseId, missingFields } = require('../utils/validate');
+const { parseId, missingFields, isValidDate } = require('../utils/validate');
 
 const REQUIRED = ['userId', 'animalId'];
 const STATUSES = ['pending', 'approved', 'rejected'];
@@ -14,8 +14,8 @@ const validate = (body) => {
   if (body.status !== undefined && !STATUSES.includes(body.status)) {
     return 'status must be one of: ' + STATUSES.join(', ');
   }
-  if (body.requestDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(body.requestDate)) {
-    return 'requestDate must be in the format YYYY-MM-DD';
+  if (body.requestDate !== undefined && !isValidDate(body.requestDate)) {
+    return 'requestDate must be a valid date in the format YYYY-MM-DD';
   }
   return null;
 };
