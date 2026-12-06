@@ -16,6 +16,16 @@ mysql -u root -p < db/seed.sql     # נתוני התחלה
 npm start                   # http://localhost:3000
 ```
 
+### הקמת המסד דרך MySQL Workbench (במקום שורת הפקודה)
+
+1. פותחים את Workbench ומתחברים ל-`Local instance` (משתמש `root` והסיסמה שבחרתם בהתקנה).
+2. `File > Open SQL Script...` ובוחרים את `api/db/schema.sql`, ואז מריצים עם הברק ⚡ (Execute).
+3. אותו דבר עם `api/db/seed.sql`.
+4. לוחצים Refresh בחלון `SCHEMAS` ורואים את המסד `warmpaws` עם 4 הטבלאות.
+5. ב-`api/.env` שמים את אותו משתמש וסיסמה (`DB_USER`, `DB_PASSWORD`). ב-Windows אפשר ליצור את הקובץ עם `copy .env.example .env`.
+
+אחרי `npm start` כל הוספה, עדכון או מחיקה דרך ה-API נראים מיד ב-Workbench (`SELECT * FROM animals;` וכו').
+
 ## מבנה
 
 ```
