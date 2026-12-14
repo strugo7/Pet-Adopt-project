@@ -1,4 +1,4 @@
-# WarmPaws – בית חם
+# WarmPaws - בית חם
 
 **שרת API לאתר אימוץ בעלי חיים** · תרגיל הגשה 3 · תכנות צד שרת
 
@@ -9,18 +9,17 @@ WarmPaws הוא שרת Node.js + Express שמשמש כ-API לאתר אימוץ �
 
 הישויות במערכת:
 
-- **animals** – בעלי חיים לאימוץ (שם, סוג, גזע, גיל, מין, גודל, סטטוס, מקלט)
-- **shelters** – מקלטים (שם, עיר, טלפון, אימייל)
-- **users** – משתמשים (מאמצים ומנהלים)
-- **adoption-requests** – בקשות אימוץ שמקשרות בין משתמש לבעל חיים (סטטוס, תאריך, הודעה)
+- **animals** - בעלי חיים לאימוץ (שם, סוג, גזע, גיל, מין, גודל, סטטוס, מקלט)
+- **shelters** - מקלטים (שם, עיר, טלפון, אימייל)
+- **users** - משתמשים (מאמצים ומנהלים)
+- **adoption-requests** - בקשות אימוץ שמקשרות בין משתמש לבעל חיים (סטטוס, תאריך, הודעה)
 
 ## מבנה הפרויקט
 
 ```
 api/
   app.js          יצירת השרת, חיבור הנתיבים, 404 ומטפל שגיאות
-  config.js       טעינת משתני הסביבה מ-.env
-  db.js           חיבור (pool) ל-MySQL
+  db.js           חיבור (pool) ל-MySQL, קורא את פרטי ההתחברות מ-.env
   routes/         animals.js, shelters.js, users.js, adoptionRequests.js
   controllers/    animalsController.js, sheltersController.js, usersController.js, adoptionRequestsController.js
   models/         animals.js, shelters.js, users.js, adoptionRequests.js

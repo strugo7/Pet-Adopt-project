@@ -1,4 +1,4 @@
-const config = require('./config');
+require('dotenv').config({ path: __dirname + '/../.env' });
 const express = require('express');
 const app = express();
 
@@ -8,7 +8,7 @@ const shelterRoutes = require('./routes/shelters');
 const userRoutes = require('./routes/users');
 const adoptionRequestRoutes = require('./routes/adoptionRequests');
 
-// parses JSON request bodies into req.body
+// read JSON from the request body
 app.use(express.json());
 
 app.use('/', homeRoutes);
@@ -17,26 +17,26 @@ app.use('/api/shelters', shelterRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/adoption-requests', adoptionRequestRoutes);
 
-// must be after all routes
+// 404 for any other route
 app.use((req, res) => {
   res.status(404).json({ message: 'Route not found' });
 });
 
-// error handler, must be last. Express 5 passes errors from async handlers here.
+// error handler (must be last)
 app.use((err, req, res, next) => {
-  // invalid JSON in the request body
+  // bad JSON in the body
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({ message: 'Invalid JSON body' });
   }
-  // MySQL: duplicate value in a UNIQUE column (e.g. user email)
+  // duplicate email
   if (err.code === 'ER_DUP_ENTRY') {
     return res.status(409).json({ message: 'Value already exists' });
   }
-  // MySQL: foreign key points to a row that does not exist
+  // shelterId / userId / animalId that does not exist
   if (err.code === 'ER_NO_REFERENCED_ROW_2') {
     return res.status(400).json({ message: 'Referenced shelter, user or animal does not exist' });
   }
-  // MySQL: row is still referenced by another table
+  // trying to delete a row that other tables still use
   if (err.code === 'ER_ROW_IS_REFERENCED_2') {
     return res.status(409).json({ message: 'Cannot delete: other records still reference this one' });
   }
@@ -44,4 +44,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: 'Internal server error' });
 });
 
-app.listen(config.port, () => console.log(`Server listening on port ${config.port}`));
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log('Server listening on port ' + PORT);
+});

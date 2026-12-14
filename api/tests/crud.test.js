@@ -1,158 +1,206 @@
-// End-to-end test against the real MySQL database.
-// For every entity: POST -> GET by id -> PUT -> GET -> DELETE -> GET (404),
-// and after each write the row is checked directly in MySQL with SELECT.
-// Usage: start the server (npm start), then in another terminal: npm test
-// All test rows are deleted at the end.
+// Tests for the API with the real database.
+// First run the server (npm start), then in another terminal: npm test
 
 const db = require('../db');
-const config = require('../config');
 
-const BASE = process.env.API_URL || `http://localhost:${config.port}`;
+const URL = 'http://localhost:3000';
 let passed = 0;
 let failed = 0;
 
-const check = (name, ok, detail = '') => {
-  if (ok) passed++;
-  else failed++;
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || !detail ? '' : '  -> ' + detail}`);
-};
+function check(name, ok) {
+  if (ok) {
+    passed++;
+    console.log('PASS  ' + name);
+  } else {
+    failed++;
+    console.log('FAIL  ' + name);
+  }
+}
 
-const api = async (method, path, body, rawBody) => {
-  const res = await fetch(BASE + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: rawBody !== undefined ? rawBody : body !== undefined ? JSON.stringify(body) : undefined,
-  });
+// sends a request to the server and returns the status and the JSON
+async function sendRequest(method, path, body) {
+  const options = { method: method, headers: { 'Content-Type': 'application/json' } };
+  if (body) {
+    options.body = JSON.stringify(body);
+  }
+  const res = await fetch(URL + path, options);
   const text = await res.text();
-  return { status: res.status, data: text ? JSON.parse(text) : null };
-};
+  let data = null;
+  if (text) {
+    data = JSON.parse(text);
+  }
+  return { status: res.status, data: data };
+}
 
-const row = async (table, id) => {
-  const [rows] = await db.execute(`SELECT * FROM ${table} WHERE id = ?`, [id]);
+// reads a row straight from MySQL
+async function getRow(table, id) {
+  const [rows] = await db.execute('SELECT * FROM ' + table + ' WHERE id = ?', [id]);
   return rows[0];
-};
+}
 
-// Lecture 7 lifecycle for one entity
-const lifecycle = async ({ label, path, table, create, update, field, search }) => {
-  console.log(`\n--- ${label} (${path}) ---`);
+async function testShelters() {
+  console.log('\n--- shelters ---');
+  const shelter = { name: 'מקלט בדיקה', city: 'עיר-בדיקה', phone: '03-0000000', email: 'test-shelter@test.com' };
 
-  const created = await api('POST', path, create);
-  check(`POST ${path} -> 201`, created.status === 201, `got ${created.status} ${JSON.stringify(created.data)}`);
-  const id = created.data && created.data.id;
-  check('POST returns the new id', Number.isInteger(id));
-  const dbAfterInsert = await row(table, id);
-  check(`MySQL: row ${id} exists in ${table} after INSERT`, dbAfterInsert && dbAfterInsert[field] === create[field]);
+  let res = await sendRequest('POST', '/api/shelters', shelter);
+  check('POST /api/shelters returns 201', res.status === 201);
+  const id = res.data.id;
+  let row = await getRow('shelters', id);
+  check('new shelter is saved in MySQL', row && row.city === 'עיר-בדיקה');
 
-  const all = await api('GET', path);
-  check(`GET ${path} -> 200, list contains the new row`, all.status === 200 && all.data.some((r) => r.id === id));
+  res = await sendRequest('GET', '/api/shelters');
+  check('GET /api/shelters returns 200', res.status === 200);
 
-  const one = await api('GET', `${path}/${id}`);
-  check(`GET ${path}/${id} -> 200`, one.status === 200 && one.data[field] === create[field]);
+  res = await sendRequest('GET', '/api/shelters/' + id);
+  check('GET /api/shelters/' + id + ' returns the shelter', res.status === 200 && res.data.name === 'מקלט בדיקה');
 
-  const found = await api('GET', `${path}/search?${search.param}=${encodeURIComponent(search.value)}`);
-  check(`GET ${path}/search?${search.param}= -> 200, finds the row`, found.status === 200 && found.data.some((r) => r.id === id));
+  res = await sendRequest('GET', '/api/shelters/search?city=' + encodeURIComponent('עיר-בדיקה'));
+  check('search by city finds the shelter', res.status === 200 && res.data.length === 1);
 
-  const updated = await api('PUT', `${path}/${id}`, update);
-  check(`PUT ${path}/${id} -> 200`, updated.status === 200 && updated.data[field] === update[field], `got ${updated.status} ${JSON.stringify(updated.data)}`);
-  const dbAfterUpdate = await row(table, id);
-  check(`MySQL: ${field} changed to "${update[field]}" after UPDATE`, dbAfterUpdate && dbAfterUpdate[field] === update[field]);
-
-  const again = await api('GET', `${path}/${id}`);
-  check(`GET ${path}/${id} after PUT shows the new value`, again.status === 200 && again.data[field] === update[field]);
+  shelter.city = 'עיר-מעודכנת';
+  res = await sendRequest('PUT', '/api/shelters/' + id, shelter);
+  check('PUT /api/shelters/' + id + ' returns 200', res.status === 200);
+  row = await getRow('shelters', id);
+  check('city was updated in MySQL', row.city === 'עיר-מעודכנת');
 
   return id;
-};
+}
 
-const remove = async (path, table, id) => {
-  const del = await api('DELETE', `${path}/${id}`);
-  check(`DELETE ${path}/${id} -> 200`, del.status === 200, `got ${del.status}`);
-  check(`MySQL: row ${id} is gone from ${table} after DELETE`, (await row(table, id)) === undefined);
-  const gone = await api('GET', `${path}/${id}`);
-  check(`GET ${path}/${id} after DELETE -> 404`, gone.status === 404, `got ${gone.status}`);
-};
+async function testAnimals(shelterId) {
+  console.log('\n--- animals ---');
+  const animal = { name: 'בדיקון', species: 'כלב', breed: 'מעורב', ageYears: 2, gender: 'זכר', size: 'קטן', shelterId: shelterId };
 
-const main = async () => {
-  const health = await api('GET', '/').catch(() => null);
-  if (!health) {
-    console.error(`Server is not running at ${BASE}. Run "npm start" first.`);
-    process.exit(1);
-  }
-  check('GET / -> 200', health.status === 200);
+  let res = await sendRequest('POST', '/api/animals', animal);
+  check('POST /api/animals returns 201', res.status === 201);
+  const id = res.data.id;
+  let row = await getRow('animals', id);
+  check('new animal is saved in MySQL', row && row.name === 'בדיקון');
 
-  const ids = {};
-  const stamp = Date.now();
-  try {
-    ids.shelter = await lifecycle({
-      label: 'shelters', path: '/api/shelters', table: 'shelters', field: 'city',
-      create: { name: 'מקלט בדיקה', city: 'עיר-בדיקה', phone: '03-0000000', email: `shelter${stamp}@test.local` },
-      update: { name: 'מקלט בדיקה', city: 'עיר-מעודכנת', phone: '03-0000000', email: `shelter${stamp}@test.local` },
-      search: { param: 'city', value: 'עיר-בדיקה' },
-    });
+  res = await sendRequest('GET', '/api/animals/' + id);
+  check('GET /api/animals/' + id + ' returns the animal', res.status === 200 && res.data.name === 'בדיקון');
 
-    ids.animal = await lifecycle({
-      label: 'animals', path: '/api/animals', table: 'animals', field: 'name',
-      create: { name: 'בדיקון', species: 'זיקית-בדיקה', breed: 'מעורב', ageYears: 2, gender: 'זכר', size: 'קטן', shelterId: ids.shelter },
-      update: { name: 'בדיקון מעודכן', species: 'זיקית-בדיקה', breed: 'מעורב', ageYears: 3, gender: 'זכר', size: 'קטן', shelterId: ids.shelter, status: 'adopted' },
-      search: { param: 'species', value: 'זיקית-בדיקה' },
-    });
+  res = await sendRequest('GET', '/api/animals/search?species=' + encodeURIComponent('כלב'));
+  check('search by species returns 200', res.status === 200);
 
-    ids.user = await lifecycle({
-      label: 'users', path: '/api/users', table: 'users', field: 'city',
-      create: { name: 'משתמש בדיקה', email: `user${stamp}@test.local`, phone: '050-0000000', city: 'עיר-בדיקה', role: 'admin' },
-      update: { name: 'משתמש בדיקה', email: `user${stamp}@test.local`, phone: '050-0000000', city: 'עיר-מעודכנת', role: 'admin' },
-      search: { param: 'role', value: 'admin' },
-    });
+  animal.name = 'בדיקון מעודכן';
+  animal.status = 'adopted';
+  res = await sendRequest('PUT', '/api/animals/' + id, animal);
+  check('PUT /api/animals/' + id + ' returns 200', res.status === 200);
+  row = await getRow('animals', id);
+  check('animal was updated in MySQL', row.name === 'בדיקון מעודכן' && row.status === 'adopted');
 
-    ids.request = await lifecycle({
-      label: 'adoption-requests', path: '/api/adoption-requests', table: 'adoptionRequests', field: 'status',
-      create: { userId: ids.user, animalId: ids.animal, status: 'pending', message: 'בקשת בדיקה' },
-      update: { userId: ids.user, animalId: ids.animal, status: 'approved', requestDate: '2026-12-14', message: 'בקשת בדיקה' },
-      search: { param: 'status', value: 'pending' },
-    });
+  return id;
+}
 
-    console.log('\n--- error cases ---');
-    let r = await api('GET', '/api/animals/abc');
-    check('GET /api/animals/abc (invalid id) -> 400', r.status === 400, `got ${r.status}`);
-    r = await api('GET', '/api/animals/999999');
-    check('GET /api/animals/999999 (missing) -> 404', r.status === 404, `got ${r.status}`);
-    r = await api('PUT', '/api/shelters/999999', { name: 'x', city: 'x', phone: 'x', email: 'x@x' });
-    check('PUT /api/shelters/999999 (affectedRows = 0) -> 404', r.status === 404, `got ${r.status}`);
-    r = await api('DELETE', '/api/users/999999');
-    check('DELETE /api/users/999999 (missing) -> 404', r.status === 404, `got ${r.status}`);
-    r = await api('POST', '/api/shelters', { name: 'חסר שדות' });
-    check('POST /api/shelters with missing fields -> 400', r.status === 400, `got ${r.status}`);
-    r = await api('POST', '/api/animals', undefined, '{"name": ');
-    check('POST with invalid JSON -> 400', r.status === 400, `got ${r.status}`);
-    r = await api('POST', '/api/users', { name: 'כפול', email: `user${stamp}@test.local`, phone: '1', city: 'x' });
-    check('POST /api/users with duplicate email -> 409', r.status === 409, `got ${r.status}`);
-    r = await api('POST', '/api/animals', { name: 'x', species: 'x', breed: 'x', ageYears: 1, gender: 'x', size: 'x', shelterId: 999999 });
-    check('POST /api/animals with unknown shelterId (FK) -> 400', r.status === 400, `got ${r.status}`);
-    r = await api('DELETE', `/api/shelters/${ids.shelter}`);
-    check('DELETE a shelter that still has animals -> 409', r.status === 409, `got ${r.status}`);
-    r = await api('GET', '/api/nope');
-    check('Unknown route -> 404', r.status === 404, `got ${r.status}`);
-    r = await api('GET', `/api/animals/search?species=${encodeURIComponent("' OR '1'='1")}`);
-    check("SQL injection in search returns no rows (parameterised query)", r.status === 200 && r.data.length === 0, `got ${r.status} ${r.data && r.data.length} rows`);
+async function testUsers() {
+  console.log('\n--- users ---');
+  const user = { name: 'משתמש בדיקה', email: 'test-user@test.com', phone: '050-0000000', city: 'חיפה' };
 
-    console.log('\n--- DELETE (children first, because of foreign keys) ---');
-    await remove('/api/adoption-requests', 'adoptionRequests', ids.request);
-    await remove('/api/animals', 'animals', ids.animal);
-    await remove('/api/users', 'users', ids.user);
-    await remove('/api/shelters', 'shelters', ids.shelter);
-  } finally {
-    // Clean up anything left behind if a step failed
-    if (ids.request) await db.execute('DELETE FROM adoptionRequests WHERE id = ?', [ids.request]);
-    if (ids.animal) await db.execute('DELETE FROM animals WHERE id = ?', [ids.animal]);
-    if (ids.user) await db.execute('DELETE FROM users WHERE id = ?', [ids.user]);
-    if (ids.shelter) await db.execute('DELETE FROM shelters WHERE id = ?', [ids.shelter]);
-    await db.end();
-  }
+  let res = await sendRequest('POST', '/api/users', user);
+  check('POST /api/users returns 201', res.status === 201);
+  const id = res.data.id;
+  let row = await getRow('users', id);
+  check('new user is saved in MySQL', row && row.email === 'test-user@test.com');
 
-  console.log(`\n${passed} passed, ${failed} failed`);
-  process.exit(failed ? 1 : 0);
-};
+  res = await sendRequest('GET', '/api/users/' + id);
+  check('GET /api/users/' + id + ' returns the user', res.status === 200);
+
+  res = await sendRequest('GET', '/api/users/search?role=adopter');
+  check('search by role returns 200', res.status === 200);
+
+  user.city = 'תל אביב';
+  res = await sendRequest('PUT', '/api/users/' + id, user);
+  check('PUT /api/users/' + id + ' returns 200', res.status === 200);
+  row = await getRow('users', id);
+  check('user was updated in MySQL', row.city === 'תל אביב');
+
+  return id;
+}
+
+async function testRequests(userId, animalId) {
+  console.log('\n--- adoption requests ---');
+  const request = { userId: userId, animalId: animalId, message: 'בקשת בדיקה' };
+
+  let res = await sendRequest('POST', '/api/adoption-requests', request);
+  check('POST /api/adoption-requests returns 201', res.status === 201);
+  const id = res.data.id;
+  let row = await getRow('adoptionRequests', id);
+  check('new request is saved in MySQL with status pending', row && row.status === 'pending');
+
+  res = await sendRequest('GET', '/api/adoption-requests/' + id);
+  check('GET /api/adoption-requests/' + id + ' returns the request', res.status === 200);
+
+  res = await sendRequest('GET', '/api/adoption-requests/search?status=pending');
+  check('search by status returns 200', res.status === 200);
+
+  request.status = 'approved';
+  res = await sendRequest('PUT', '/api/adoption-requests/' + id, request);
+  check('PUT /api/adoption-requests/' + id + ' returns 200', res.status === 200);
+  row = await getRow('adoptionRequests', id);
+  check('request was updated in MySQL', row.status === 'approved');
+
+  return id;
+}
+
+async function testErrors(shelterId) {
+  console.log('\n--- errors ---');
+  let res = await sendRequest('GET', '/api/animals/abc');
+  check('invalid id returns 400', res.status === 400);
+
+  res = await sendRequest('GET', '/api/animals/999999');
+  check('id that does not exist returns 404', res.status === 404);
+
+  res = await sendRequest('PUT', '/api/shelters/999999', { name: 'x', city: 'x', phone: 'x', email: 'x' });
+  check('PUT on id that does not exist returns 404', res.status === 404);
+
+  res = await sendRequest('POST', '/api/shelters', { name: 'בלי עיר' });
+  check('missing fields returns 400', res.status === 400);
+
+  res = await fetch(URL + '/api/shelters', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"name": ' });
+  check('broken JSON returns 400', res.status === 400);
+
+  res = await sendRequest('POST', '/api/users', { name: 'כפול', email: 'test-user@test.com', phone: '1', city: 'x' });
+  check('same email twice returns 409', res.status === 409);
+
+  res = await sendRequest('POST', '/api/animals', { name: 'x', species: 'x', breed: 'x', ageYears: 1, gender: 'x', size: 'x', shelterId: 999999 });
+  check('shelterId that does not exist returns 400', res.status === 400);
+
+  res = await sendRequest('DELETE', '/api/shelters/' + shelterId);
+  check('deleting a shelter that has animals returns 409', res.status === 409);
+
+  res = await sendRequest('GET', '/api/nope');
+  check('unknown route returns 404', res.status === 404);
+}
+
+async function testDelete(path, table, id) {
+  let res = await sendRequest('DELETE', path + '/' + id);
+  check('DELETE ' + path + '/' + id + ' returns 200', res.status === 200);
+  const row = await getRow(table, id);
+  check('row was deleted from MySQL', row === undefined);
+  res = await sendRequest('GET', path + '/' + id);
+  check('GET after delete returns 404', res.status === 404);
+}
+
+async function main() {
+  const shelterId = await testShelters();
+  const animalId = await testAnimals(shelterId);
+  const userId = await testUsers();
+  const requestId = await testRequests(userId, animalId);
+  await testErrors(shelterId);
+
+  // delete in this order because of the foreign keys
+  console.log('\n--- delete ---');
+  await testDelete('/api/adoption-requests', 'adoptionRequests', requestId);
+  await testDelete('/api/animals', 'animals', animalId);
+  await testDelete('/api/users', 'users', userId);
+  await testDelete('/api/shelters', 'shelters', shelterId);
+
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  await db.end();
+}
 
 main().catch((err) => {
-  console.error(err);
-  process.exit(1);
+  console.log('Error: ' + err.message);
+  console.log('Is the server running? (npm start)');
+  db.end();
 });

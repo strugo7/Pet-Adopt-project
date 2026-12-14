@@ -1,18 +1,18 @@
-// Small helpers shared by the controllers.
+// helper functions for the controllers
 
-// Returns a positive integer, or null if the value is not one.
+// returns the id as a number, or null if it is not a valid id
 exports.parseId = (value) => {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : null;
 };
 
-// Returns the list of fields that are missing or empty in body.
+// returns the names of the fields that are missing in the body
 exports.missingFields = (body, fields) => {
   const data = body || {};
   return fields.filter((f) => data[f] === undefined || data[f] === null || data[f] === '');
 };
 
-// Returns true if value is a real calendar date in the format YYYY-MM-DD (e.g. rejects 2026-02-31).
+// checks that the date is in the format YYYY-MM-DD and is a real date
 exports.isValidDate = (value) => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const d = new Date(value + 'T00:00:00Z');

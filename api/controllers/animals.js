@@ -4,7 +4,7 @@ const { parseId, missingFields } = require('../utils/validate');
 const REQUIRED = ['name', 'species', 'breed', 'ageYears', 'gender', 'size', 'shelterId'];
 const STATUSES = ['available', 'adopted'];
 
-// Returns an error message if the body is not valid, otherwise null
+// returns an error message, or null if the body is ok
 const validate = (body) => {
   const missing = missingFields(body, REQUIRED);
   if (missing.length) return 'Missing fields: ' + missing.join(', ');
