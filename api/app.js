@@ -1,4 +1,4 @@
-require('dotenv').config({ quiet: true });
+const config = require('./config');
 const express = require('express');
 const app = express();
 
@@ -44,5 +44,4 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: 'Internal server error' });
 });
 
-const port = process.env.PORT || 3000;
-app.listen(port, () => console.log(`Server listening on port ${port}`));
+app.listen(config.port, () => console.log(`Server listening on port ${config.port}`));
